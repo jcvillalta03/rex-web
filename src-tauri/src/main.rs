@@ -35,6 +35,7 @@ fn relay(dir: &Path) -> Command {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().resource_dir()?.join("app");
             let mut child = relay(&dir)

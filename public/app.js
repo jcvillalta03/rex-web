@@ -20,8 +20,9 @@ const state = {
 };
 const panes = new Map(); // block ID -> Pane
 const programs = new Map(); // block ID -> name of the program in the foreground
-globalThis.rexWeb = { panes }; // lets e2e/e2e.py read terminal buffers, which the canvas renderer doesn't put in the DOM
+globalThis.rexWeb = { panes, state }; // lets e2e/e2e.py read terminal buffers, which the canvas renderer doesn't put in the DOM
 const attached = new Map(); // session ID -> session.attach promise
+const attention = new Set(); // window IDs with a bell or notification you haven't looked at yet
 
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -48,12 +49,12 @@ const rex = createRex({
   onWelcome: async ({ resumed }) => {
     if (!resumed) attached.clear();
     try {
-      await rex.call('session.attach_all', { event_scope: 'session' });
+      await rex.call('session.attach_all', { event_scope: 'all' }); // 'all' includes every session's bells and notifications
       await refresh();
     } catch (e) { flash(e.message); }
   },
   onEvent: (ev) => {
-    if (ev.type === 'session_event' && ev.payload?.event?.type === 'block_event') return;
+    if (ev.type === 'session_event' && ev.payload?.event?.type === 'block_event') return onBlockEvent(ev.payload.session_id, ev.payload.event.payload);
     if (ev.type.startsWith('session_')) { clearTimeout(onEventTimer); onEventTimer = setTimeout(refresh, 100); }
   },
 });
@@ -135,6 +136,7 @@ function select(sessionId, windowId) {
   if (state.selected?.windowId === windowId) return;
   state.selected = { sessionId, windowId };
   state.focused = null;
+  if (attention.delete(windowId)) document.querySelector(`.tab[data-window="${windowId}"] .attention`)?.remove();
   for (const t of document.querySelectorAll('.tab')) t.toggleAttribute('aria-current', t.dataset.window === windowId);
   for (const t of document.querySelectorAll('.tab[aria-current]')) t.setAttribute('aria-current', 'page');
   renderLayout();
@@ -183,7 +185,7 @@ function renderSidebar() {
           ondblclick: renameSession,
           onkeydown: (e) => e.key === 'F2' && renameSession(e),
         }, view.label || 'Session'),
-        h('button', { class: 'icon', title: 'New tab', 'aria-label': `New tab in ${view.label}`, onclick: () => act(() => newTab(sid)) }, '+'),
+        h('button', { class: 'icon', title: 'New tab (Ctrl+Shift+T)', 'aria-label': `New tab in ${view.label}`, onclick: () => act(() => newTab(sid)) }, '+'),
         h('button', { class: 'icon', title: 'Close session', 'aria-label': `Close session ${view.label}`, onclick: () => act(() => closeSession(sid)) }, '×')),
       h('ul', { class: 'tabs' }, view.windows.map((win) => {
         const count = win.layers.reduce((n, l) => n + (l.blocks?.length ?? 0), 0);
@@ -197,6 +199,7 @@ function renderSidebar() {
             ondblclick: renameTab,
             onkeydown: (e) => e.key === 'F2' && renameTab(e),
           }, iconFor(programs.get(focusedBlock(win))), h('span', { class: 'name' }, tabName(win)),
+          attention.has(win.window_id) ? h('span', { class: 'attention', role: 'img', 'aria-label': 'Needs attention' }) : null,
           count > 1 ? h('span', { class: 'count' }, String(count)) : null),
           h('button', { class: 'icon', title: 'Close tab', 'aria-label': `Close tab ${tabName(win)}`, onclick: () => act(() => closeTab(sid, win.window_id)) }, '×'));
       })));
@@ -270,7 +273,10 @@ function renderLayout() {
 
 let shown = new Set(); // block IDs of the panes on screen
 function markFocus() {
-  for (const [id, pane] of panes) pane.el.classList.toggle('focused', id === state.focused && shown.size > 1);
+  for (const [id, pane] of panes) {
+    pane.el.classList.toggle('focused', id === state.focused && shown.size > 1);
+    if (id !== state.focused) pane.wantsFocus = false; // a pane still drawing mustn't take focus back later
+  }
 }
 
 function renderToolbar() {
@@ -351,3 +357,99 @@ for (const b of document.querySelectorAll('[data-action="new-session"]')) b.oncl
 $('#split-right').onclick = () => act(() => split('horizontal'));
 $('#split-down').onclick = () => act(() => split('vertical'));
 $('#close-pane').onclick = () => act(() => closePane());
+
+// --- Notifications ---
+// Rex reports each pane's bell, and the OSC 9 / OSC 777 notifications that programs such as Claude Code
+// send, for every pane in every session. They're shown when you aren't looking at that pane.
+const lastBell = new Map(); // block ID -> time, so a burst of bells makes one notification
+function onBlockEvent(sessionId, { block_id: blockId, name, payload }) {
+  if (name !== 'bell' && name !== 'desktop_notification') return;
+  if (document.visibilityState === 'visible' && document.hasFocus() && shown.has(blockId)) return;
+  if (name === 'bell') {
+    if (Date.now() - (lastBell.get(blockId) ?? 0) < 5000) return;
+    lastBell.set(blockId, Date.now());
+  }
+  const view = viewOf(sessionId);
+  const win = view?.windows.find((w) => w.layers.some((l) => l.blocks?.some((b) => b.block_id === blockId)));
+  const where = [view?.label, win && tabName(win)].filter(Boolean).join(' › ') || 'Rex';
+  if (win && state.selected?.windowId !== win.window_id) {
+    attention.add(win.window_id);
+    if (!document.querySelector('input.rename')) renderSidebar();
+  }
+  const title = payload?.title || where;
+  const body = name === 'bell' ? 'Rang the bell' : [payload?.title && where, payload?.body].filter(Boolean).join('\n');
+  notify(title, body, blockId, () => {
+    if (!win) return;
+    state.pendingFocus = blockId;
+    select(sessionId, win.window_id);
+  }).catch((e) => flash(`Couldn't show a notification: ${e.message ?? e}`));
+}
+
+async function notify(title, body, tag, onClick) {
+  const tauri = globalThis.__TAURI__?.notification; // the desktop app
+  if (tauri) {
+    if (await tauri.isPermissionGranted() || (await tauri.requestPermission()) === 'granted') tauri.sendNotification({ title, body });
+    return;
+  }
+  if (globalThis.Notification?.permission !== 'granted') return;
+  const n = new Notification(title, { body, tag });
+  n.onclick = () => { window.focus(); onClick(); n.close(); };
+}
+// Browsers only let a page ask to show notifications after you click or type in it.
+const askToNotify = () => globalThis.Notification?.permission === 'default' && !globalThis.__TAURI__ && Notification.requestPermission();
+addEventListener('pointerdown', askToNotify, { once: true });
+
+// --- Keyboard shortcuts ---
+// Windows Terminal's defaults. Each uses Ctrl+Shift or Alt, so keys like Ctrl+W and Ctrl+R still reach
+// the shell. A browser tab keeps Ctrl+Shift+T/W/N and Ctrl+Tab for itself; the desktop app gets them all.
+// A shortcut that returns false doesn't apply right now, and the key goes to the terminal instead.
+const SHORTCUTS = {
+  'ctrl+shift+KeyT': () => act(() => (state.selected ? newTab(state.selected.sessionId) : newSession())),
+  'ctrl+shift+KeyN': () => act(newSession),
+  'ctrl+shift+KeyW': () => panes.has(state.focused) && act(() => closePane()),
+  'alt+shift+Equal': () => panes.has(state.focused) && act(() => split('horizontal')),
+  'alt+shift+Minus': () => panes.has(state.focused) && act(() => split('vertical')),
+  'ctrl+Tab': () => cycleTab(1),
+  'ctrl+shift+Tab': () => cycleTab(-1),
+  'alt+ArrowLeft': () => focusToward(-1, 0),
+  'alt+ArrowRight': () => focusToward(1, 0),
+  'alt+ArrowUp': () => focusToward(0, -1),
+  'alt+ArrowDown': () => focusToward(0, 1),
+};
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.target.closest?.('input')) return;
+  const combo = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.code].filter(Boolean).join('+');
+  if (!SHORTCUTS[combo] || SHORTCUTS[combo]() === false) return;
+  e.preventDefault();
+  e.stopPropagation(); // this runs in the capture phase, so the terminal never sees the key
+}, true);
+
+function cycleTab(step) {
+  const all = state.views.flatMap((v) => v.windows.map((w) => [v.session_id, w.window_id]));
+  const i = all.findIndex(([, w]) => w === state.selected?.windowId);
+  if (all.length > 1) select(...all[(i + step + all.length) % all.length]);
+}
+
+// Moves to the nearest pane on that side, judged from the panes' centres.
+function focusToward(dx, dy) {
+  const { win } = current();
+  const rects = new Map((win ? placements(win) : []).map((p) => [p.blockId, p.rect]));
+  const from = rects.get(state.focused);
+  if (!from) return false;
+  const [fx, fy] = [from[0] + from[2] / 2, from[1] + from[3] / 2];
+  let best = null;
+  let bestScore = Infinity;
+  for (const [id, [x, y, w, hgt]] of rects) {
+    if (id === state.focused || !panes.has(id)) continue;
+    const [cx, cy] = [x + w / 2, y + hgt / 2];
+    const along = (cx - fx) * dx + (cy - fy) * dy;
+    const across = Math.abs(dx ? cy - fy : cx - fx);
+    if (along > 0.001 && along + 2 * across < bestScore) { bestScore = along + 2 * across; best = id; }
+  }
+  if (!best) return false;
+  // Set here too: if the browser's focus is already inside that pane, focusing it again fires no event.
+  state.focused = best;
+  markFocus();
+  renderToolbar();
+  panes.get(best).focus();
+}

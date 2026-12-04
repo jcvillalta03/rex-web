@@ -31,6 +31,25 @@ Open the printed URL in a Windows browser. WSL2 forwards `localhost` to Windows 
 | `REX_SOCK` | Found with `rex whoami --json` |
 | `REX_WEB_TOKEN` | Made once and kept in `~/.local/state/rex-web/token`, so the URL stays the same across restarts and you can bookmark it. Delete that file to get a new token. |
 
+## Keyboard shortcuts
+
+These follow Windows Terminal. Each one uses Ctrl+Shift or Alt, so keys such as Ctrl+W and Ctrl+R still reach
+your shell.
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+Shift+T | New tab |
+| Ctrl+Shift+N | New session |
+| Ctrl+Shift+W | Close terminal |
+| Alt+Shift+= | Split right |
+| Alt+Shift+- | Split down |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab, across sessions |
+| Alt+arrow keys | Move to the pane on that side (with no pane there, the key goes to the terminal) |
+
+In a browser tab, the browser keeps Ctrl+Shift+T, Ctrl+Shift+W, Ctrl+Shift+N and Ctrl+Tab for itself, so those
+work only in the desktop app. The desktop app also turns off WebView2's own shortcuts, so F5 and Ctrl+R can't
+reload it.
+
 ## Desktop app (Windows)
 
 `Rex Web` is the same client in its own window, made with [Tauri](https://tauri.app) on Windows' built-in WebView2
@@ -67,6 +86,12 @@ Anyone holding the URL can run commands as your WSL user. Treat it like a passwo
 - **Clipboard:** Ctrl+C copies when text is selected (otherwise it interrupts as usual); Ctrl+V pastes.
 - **Reconnects:** if the proxy, WSL or the network drops, the page reconnects by itself and resumes each terminal
   where it left off. If Rex restarted and can't resume, the terminal is redrawn from its current screen.
+- **Notifications:** when a program asks for a desktop notification (OSC 9 or OSC 777, as Claude Code and
+  others send) or rings the bell, you get a system notification, and its tab gets a dot in the sidebar until you
+  open it. This works for every session, including ones you haven't opened here. Nothing is shown for the pane
+  you're looking at. A burst of bells makes one notification every 5 seconds at most. In a browser, allow
+  notifications when asked, and click a notification to jump to its pane. The desktop app doesn't ask, and
+  its notifications don't jump to the pane when clicked.
 - **Switching tabs** is instant after the first visit: terminals of tabs you've opened stay connected in the
   background until Rex closes them.
 
@@ -100,7 +125,6 @@ The browser test creates a session named `rexweb-e2e`, works in it, and closes i
 ## Not done yet
 
 - Dragging pane borders to resize, or moving panes. Use Rex's own tools for that.
-- Keyboard shortcuts for splits and tabs (browsers reserve most Ctrl+Shift combinations).
 - The first screen of a terminal is redrawn from Rex's text dump, because Rex's binary snapshot format
   can't be read in the browser. A program that never pauses output can show a few bytes twice on open.
 

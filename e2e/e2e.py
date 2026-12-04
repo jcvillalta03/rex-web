@@ -25,6 +25,8 @@ try:
         except Exception: return False
     def typeline(s): pg.keyboard.type(s); pg.keyboard.press("Enter")
 
+    # Collects notifications instead of showing them.
+    pg.add_init_script("window.notes = []; window.Notification = class { static permission = 'granted'; static requestPermission() { return Promise.resolve('granted'); } constructor(title, o) { notes.push({ title, ...o }); } close() {} };")
     pg.add_init_script("window.bufferText = p => { const b = p.term.buffer.active; let s = ''; for (let i = 0; i < b.length; i++) s += (b.getLine(i)?.translateToString(true) ?? '') + '\\n'; return s; }")
     pg.goto("http://localhost:7699/#token=testtoken123")
     pg.wait_for_selector("#conn[data-state=connected]", timeout=5000)
@@ -60,13 +62,37 @@ try:
     pg.click("#message button:has-text('Undo')"); pg.wait_for_function("document.querySelectorAll('.pane:not([hidden])').length === 3", timeout=5000)
     step("close pane + undo", True)
 
-    sess.locator(".session-row").hover(); sess.locator(".session-row button[title='New tab']").click()
+    focused = "[...rexWeb.panes.values()].find(p => p.el.classList.contains('focused'))?.blockId"
+    a = pg.evaluate(focused); pg.keyboard.press("Alt+ArrowLeft"); pg.wait_for_timeout(300)
+    b_ = pg.evaluate(focused); pg.keyboard.press("Alt+ArrowRight"); pg.wait_for_timeout(300)
+    c = pg.evaluate(focused)
+    step("Alt+arrows move between panes", None not in (a, b_) and a != b_ and c != b_)
+    pg.keyboard.press("Alt+Shift+Equal"); pg.wait_for_function("document.querySelectorAll('.pane:not([hidden])').length === 4", timeout=5000)
+    pg.wait_for_timeout(800); pg.keyboard.press("Control+Shift+KeyW")
+    pg.wait_for_function("document.querySelectorAll('.pane:not([hidden])').length === 3", timeout=5000)
+    step("Alt+Shift+= splits, Ctrl+Shift+W closes", True)
+
+    sess.locator(".session-row").hover(); sess.locator(".session-row button[title^='New tab']").click()
     pg.wait_for_function("[...document.querySelectorAll('.session')].find(s => s.innerText.includes('rexweb-e2e')).querySelectorAll('.tab').length === 2", timeout=5000)
     step("new tab", pg.locator(".pane:not([hidden])").count() == 1)
     pg.wait_for_timeout(800)
     tab = sess.locator(".tab[aria-current=page]"); tab.dblclick()
     pg.keyboard.type("build"); pg.keyboard.press("Enter")
     pg.wait_for_selector(".tab:has-text('build')", timeout=5000); step("rename tab", True)
+
+    # A program in a pane of the other tab sends a desktop notification (OSC 9).
+    hidden = pg.evaluate("sid => [...rexWeb.panes.values()].find(p => p.el.hidden && p.sessionId === sid).blockId", sid)  # only this test's session
+    subprocess.run(["rex", "send-key", "-s", sid, "-b", hidden, "ctrl+u"], check=True)  # the cursor-position reply above leaves text on the line
+    subprocess.run(["rex", "send", "-s", sid, "-b", hidden, "printf '\\033]9;e2e-note\\a'"], check=True)
+    subprocess.run(["rex", "send-key", "-s", sid, "-b", hidden, "enter"], check=True)
+    try: pg.wait_for_function("notes.some(n => n.body.includes('e2e-note'))", timeout=5000); noted = True
+    except Exception: noted = False
+    step("notification from a pane in another tab", noted and sess.locator(".tab .attention").count() == 1)
+    pg.keyboard.press("Control+Shift+Tab"); pg.wait_for_timeout(500)
+    step("Ctrl+Shift+Tab goes to it and clears the dot",
+         "build" not in sess.locator(".tab[aria-current=page]").inner_text() and sess.locator(".tab .attention").count() == 0)
+    pg.keyboard.press("Control+Tab"); pg.wait_for_selector(".tab[aria-current=page]:has-text('build')", timeout=3000)
+    step("Ctrl+Tab comes back", True)
 
     pg.locator(".pane:not([hidden]) .pane-body").first.click()
     typeline("sleep 2; echo AFTER_$((3+3))")
