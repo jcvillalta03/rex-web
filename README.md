@@ -31,7 +31,23 @@ Open the printed URL in a Windows browser. WSL2 forwards `localhost` to Windows 
 | `REX_SOCK` | Found with `rex whoami --json` |
 | `REX_WEB_TOKEN` | Made once and kept in `~/.local/state/rex-web/token`, so the URL stays the same across restarts and you can bookmark it. Delete that file to get a new token. |
 
-## Security
+## Desktop app (Windows)
+
+`Rex Web` is the same client in its own window, made with [Tauri](https://tauri.app) on Windows' built-in WebView2
+(about 8 MB). There's nothing to start by hand: it runs its own copy of `server.js` inside WSL through `wsl.exe`,
+on a free port with a new token each launch, and stops it when you close the window.
+
+It needs Node.js and `rex` in your default WSL distro, on the `PATH` your login shell sets up. You don't need to
+clone this repo inside WSL for the app.
+
+**Get the installer:** on GitHub, open *Actions → Windows app → Run workflow*. When it finishes, download
+`rex-web-windows` from the run's page. It's a per-user installer, so it doesn't need admin rights. It isn't
+code-signed, so Windows SmartScreen warns the first time: choose *More info → Run anyway*.
+
+**Build it yourself on Windows** (needs [Rust](https://rustup.rs) and the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/)): `npm install`, then `npm run app:build`.
+`npm run app` runs it in development. On macOS and Linux the same app runs `server.js` directly.
+
 
 Anything on `localhost` can be reached by every program on the Windows machine, and Rex's own
 TCP listener has no auth. So `server.js` only binds `127.0.0.1`, and every WebSocket must:

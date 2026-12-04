@@ -158,3 +158,7 @@ vite.config.ts.timestamp-*
 
 # Screenshots from e2e/e2e.py
 /*.png
+
+# Tauri build output
+/src-tauri/target/
+/src-tauri/gen/

@@ -1,0 +1,30 @@
+# Builds the Windows installer for the Rex Web desktop app. Run it from the Actions tab, or push a v* tag.
+name: Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rex-web-windows
+          path: src-tauri/target/release/bundle/nsis/*.exe

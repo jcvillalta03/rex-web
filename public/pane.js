@@ -7,7 +7,7 @@ import { Terminal } from '/xterm.mjs';
 import { FitAddon } from '/addon-fit.mjs';
 import { Unicode11Addon } from '/addon-unicode11.mjs';
 import { createStreamParser } from '/stream.js';
-import { DELAYS } from '/rex.js';
+import { retryLater } from '/rex.js';
 import { iconFor } from '/icons.js';
 
 const SUBPROTOCOL = 'rex.data.terminal.v1';
@@ -241,7 +241,7 @@ export class Pane {
   }
 
   retry(fn) {
-    if (!this.disposed) setTimeout(fn, DELAYS[Math.min(this.attempt++, DELAYS.length - 1)]);
+    if (!this.disposed) retryLater(() => !this.disposed && fn(), this.attempt++);
   }
 
   // Block methods run concurrently on the server, so keep one write in flight to keep keys in order.

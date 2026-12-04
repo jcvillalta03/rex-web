@@ -10,8 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 
 const HOST = '127.0.0.1';
-const PORT = Number(process.env.PORT) || 7681;
-const TOKEN = process.env.REX_WEB_TOKEN || savedToken();
+// --app: started by the desktop app, which reads the URL from stdout. It takes any free port, a new
+// token each time, and exits when the app closes its stdin.
+const APP = process.argv.includes('--app');
+const PORT = APP ? 0 : Number(process.env.PORT) || 7681;
+const TOKEN = process.env.REX_WEB_TOKEN || (APP ? crypto.randomBytes(24).toString('base64url') : savedToken());
 const SOCK = process.env.REX_SOCK || findSocket();
 
 // The token is kept across restarts so an open page reconnects by itself and the URL can be
@@ -51,7 +54,7 @@ const FILES = {
   '/fonts/JetBrainsMonoNerdFontMono-Bold.woff2': ['public/fonts/JetBrainsMonoNerdFontMono-Bold.woff2', 'font/woff2'],
 };
 const UPSTREAM = new Set(['/api/control', '/api/data']);
-const ORIGINS = new Set([`http://localhost:${PORT}`, `http://${HOST}:${PORT}`]);
+let ORIGINS = new Set(); // filled in once listening, when the port is known
 
 function tokenOk(given) {
   const a = Buffer.from(given || '');
@@ -92,6 +95,9 @@ server.on('upgrade', (req, client, head) => {
 });
 
 server.listen(PORT, HOST, () => {
+  const { port } = server.address();
+  ORIGINS = new Set([`http://localhost:${port}`, `http://${HOST}:${port}`]);
   console.log(`rex-web proxying ${SOCK}`);
-  console.log(`open http://localhost:${PORT}/#token=${TOKEN}`);
+  console.log(`open http://localhost:${port}/#token=${TOKEN}`);
 });
+if (APP) process.stdin.on('end', () => process.exit()).resume();

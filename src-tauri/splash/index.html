@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rex Web</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-content: center; justify-items: center; gap: 10px; background: #16181d; color: #d7dae0;
+    font: 14px/1.5 "Segoe UI", system-ui, sans-serif; color-scheme: dark; }
+  .muted { color: #8a909c; }
+  pre { max-width: 80vw; white-space: pre-wrap; color: #d29922; font: 12px/1.4 Consolas, ui-monospace, monospace; }
+</style>
+<p id="status">Starting Rex…</p>
+<pre id="error" hidden></pre>
+<script>
+  // The app opens this page with #<message> when the relay inside WSL stops.
+  const raw = location.hash.slice(1);
+  let error; try { error = decodeURIComponent(raw); } catch { error = raw; }
+  if (error) {
+    document.getElementById('status').textContent = 'Lost the connection to Rex. Close this window and open Rex again.';
+    Object.assign(document.getElementById('error'), { hidden: false, textContent: error });
+  }
+</script>

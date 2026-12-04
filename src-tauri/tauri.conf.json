@@ -1,0 +1,25 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Rex Web",
+  "version": "0.2.0",
+  "identifier": "io.github.jcvillalta03.rexweb",
+  "build": { "frontendDist": "splash" },
+  "app": {
+    "windows": [{ "label": "main", "title": "Rex Web", "width": 1280, "height": 800, "minWidth": 480, "minHeight": 300 }],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "app"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": {
+      "../server.js": "app/server.js",
+      "../package.json": "app/package.json",
+      "../public/": "app/public/",
+      "../node_modules/@xterm/xterm/lib/xterm.mjs": "app/node_modules/@xterm/xterm/lib/xterm.mjs",
+      "../node_modules/@xterm/xterm/css/xterm.css": "app/node_modules/@xterm/xterm/css/xterm.css",
+      "../node_modules/@xterm/addon-fit/lib/addon-fit.mjs": "app/node_modules/@xterm/addon-fit/lib/addon-fit.mjs",
+      "../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.mjs": "app/node_modules/@xterm/addon-unicode11/lib/addon-unicode11.mjs"
+    }
+  }
+}

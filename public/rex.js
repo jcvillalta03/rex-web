@@ -1,7 +1,22 @@
 // The control connection: one JSON WebSocket for every method call and event.
 // It reconnects on its own and resumes the same Rex client while the server still holds it.
 const CLIENT = { kind: 'app', platform: 'web', name: 'rex-web', version: '0.2.0' };
-export const DELAYS = [250, 500, 1000, 2000, 4000];
+const DELAYS = [250, 500, 1000, 2000, 4000];
+
+// Runs fn after the attempt's back-off delay. Hidden pages get their timers slowed to as little as
+// once a minute, so it also runs the moment the page is shown again or the network comes back.
+export function retryLater(fn, attempt) {
+  const wake = () => document.visibilityState === 'visible' && run();
+  const run = () => {
+    clearTimeout(timer);
+    removeEventListener('online', run);
+    document.removeEventListener('visibilitychange', wake);
+    fn();
+  };
+  const timer = setTimeout(run, DELAYS[Math.min(attempt, DELAYS.length - 1)]);
+  addEventListener('online', run);
+  document.addEventListener('visibilitychange', wake);
+}
 
 export function createRex({ url, onEvent, onState, onWelcome }) {
   let ws = null;
@@ -40,7 +55,7 @@ export function createRex({ url, onEvent, onState, onWelcome }) {
       for (const p of pending.values()) p.reject(new Error('Connection to Rex lost'));
       pending.clear();
       onState('reconnecting');
-      setTimeout(open, DELAYS[Math.min(attempt++, DELAYS.length - 1)]);
+      retryLater(open, attempt++);
     };
   }
 
