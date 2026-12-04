@@ -106,10 +106,21 @@ try:
     pg.wait_for_timeout(500); pg.locator(".pane:not([hidden]) .pane-body").first.click(); typeline("echo BACK_$((4+4))"); step("typing after reconnect", wait_text("BACK_8"))
     pg.screenshot(path=f"{SHOTS}/after-reconnect.png")
 
+
     sess.locator(".session-row").hover(); sess.locator(".session-row button[title='Close session']").click()
     pg.wait_for_function("![...document.querySelectorAll('.session-label')].some(s => s.innerText.includes('rexweb-e2e'))", timeout=5000)
     pg.click("#message button:has-text('Undo')")
     pg.wait_for_selector(".session-label:has-text('rexweb-e2e')", timeout=5000); step("close session + undo", True)
+    # Rex keeps a session whose last tab closes; the page must keep working and show it as empty.
+    first = sess.locator(".tab-row").first; first.hover(); first.locator("button[title='Close tab']").click()
+    pg.wait_for_function("[...document.querySelectorAll('.session')].find(s => s.innerText.includes('rexweb-e2e')).querySelectorAll('.tab').length === 1", timeout=5000)
+    sess.locator(".tab").first.click()
+    pg.wait_for_function("[...rexWeb.panes.values()].some(p => !p.el.hidden && p.term && !p.queue)", timeout=8000)  # drawn and connected
+    pg.locator(".pane:not([hidden]) .pane-body").first.click(); typeline("exit")
+    try: sess.locator(".no-tabs").wait_for(timeout=5000); empty = True
+    except Exception: empty = False
+    step("last tab's shell exits: session shows No tabs, no dead pane left",
+         empty and pg.locator(".pane:not([hidden])[data-state=closed]").count() == 0 and not any("Cannot read" in e for e in errors))
     sess.locator(".session-row").hover(); sess.locator(".session-row button[title='Close session']").click()
     pg.wait_for_function("![...document.querySelectorAll('.session-label')].some(s => s.innerText.includes('rexweb-e2e'))", timeout=5000)
     step("final cleanup close", True)

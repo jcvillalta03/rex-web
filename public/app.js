@@ -80,7 +80,10 @@ function refresh() {
       refreshAgain = false;
       const { sessions } = await rex.call('session.list');
       const views = await Promise.all(sessions.map((s) => rex.call('session.view', { session_id: s.session_id }).catch(() => null)));
-      state.views = views.filter(Boolean);
+      // Rex leaves `windows` out of a session that has none, such as after its last tab's shell exits.
+      state.views = views.filter(Boolean).map((v) => ({ ...v, windows: v.windows ?? [] }));
+      // A closed session's attachment ends with it; if Undo brings it back, attach again.
+      for (const id of attached.keys()) if (!viewOf(id)) attached.delete(id);
       render();
       loadPrograms();
     } while (refreshAgain);
@@ -126,7 +129,8 @@ function current() {
 
 function fixSelection() {
   if (current().win) return;
-  const view = (state.selected && viewOf(state.selected.sessionId)) || state.views[0];
+  const was = state.selected && viewOf(state.selected.sessionId);
+  const view = was?.windows.length ? was : state.views.find((v) => v.windows.length);
   const win = view && (view.windows.find((w) => w.window_id === view.active_window_id) || view.windows[0]);
   state.selected = win ? { sessionId: view.session_id, windowId: win.window_id } : null;
 }
@@ -187,7 +191,7 @@ function renderSidebar() {
         }, view.label || 'Session'),
         h('button', { class: 'icon', title: 'New tab (Ctrl+Shift+T)', 'aria-label': `New tab in ${view.label}`, onclick: () => act(() => newTab(sid)) }, '+'),
         h('button', { class: 'icon', title: 'Close session', 'aria-label': `Close session ${view.label}`, onclick: () => act(() => closeSession(sid)) }, '×')),
-      h('ul', { class: 'tabs' }, view.windows.map((win) => {
+      h('ul', { class: 'tabs' }, view.windows.length ? null : h('li', { class: 'no-tabs' }, 'No tabs'), view.windows.map((win) => {
         const count = win.layers.reduce((n, l) => n + (l.blocks?.length ?? 0), 0);
         const isCurrent = state.selected?.windowId === win.window_id;
         const renameTab = (e) => editLabel(e.currentTarget, tabName(win),
