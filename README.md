@@ -89,9 +89,9 @@ Anyone holding the URL can run commands as your WSL user. Treat it like a passwo
 - **Notifications:** when a program asks for a desktop notification (OSC 9 or OSC 777, as Claude Code and
   others send) or rings the bell, you get a system notification, and its tab gets a dot in the sidebar until you
   open it. This works for every session, including ones you haven't opened here. Nothing is shown for the pane
-  you're looking at. A burst of bells makes one notification every 5 seconds at most. In a browser, allow
-  notifications when asked, and click a notification to jump to its pane. The desktop app doesn't ask, and
-  its notifications don't jump to the pane when clicked.
+  you're looking at. A burst of bells makes one notification every 5 seconds at most. Click a notification to jump to
+  its pane. In a browser, allow notifications when asked. In the desktop app on Windows, a click works while
+  the notification is on screen, not once it has moved to the notification center.
 - **Switching tabs** is instant after the first visit: terminals of tabs you've opened stay connected in the
   background until Rex closes them.
 

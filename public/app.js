@@ -385,10 +385,24 @@ function onBlockEvent(sessionId, { block_id: blockId, name, payload }) {
   }).catch((e) => flash(`Couldn't show a notification: ${e.message ?? e}`));
 }
 
+const clicks = new Map(); // tag -> what clicking that notification does, in the desktop app
+let listening = null;
 async function notify(title, body, tag, onClick) {
-  const tauri = globalThis.__TAURI__?.notification; // the desktop app
-  if (tauri) {
-    if (await tauri.isPermissionGranted() || (await tauri.requestPermission()) === 'granted') tauri.sendNotification({ title, body });
+  const tauri = globalThis.__TAURI__; // the desktop app
+  if (tauri?.notification) {
+    // The app reports a click only while something listens, and on Windows only while the
+    // notification is on screen, not once it's in the notification center.
+    listening ??= tauri.notification.onAction(({ notification }) => {
+      const run = clicks.get(notification?.extra?.tag);
+      if (!run) return;
+      const win = tauri.window.getCurrentWindow();
+      win.unminimize().then(() => win.show()).then(() => win.setFocus()).catch(() => {});
+      run();
+    });
+    await listening.catch(() => {}); // without the listener, notifications still show; clicks just do nothing
+    clicks.set(tag, onClick);
+    // Called directly rather than through sendNotification, which drops errors.
+    await tauri.core.invoke('plugin:notification|notify', { options: { title, body, extra: { tag } } });
     return;
   }
   if (globalThis.Notification?.permission !== 'granted') return;
