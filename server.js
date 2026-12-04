@@ -32,7 +32,15 @@ function savedToken() {
 }
 
 function findSocket() {
-  const { endpoint } = JSON.parse(execFileSync('rex', ['whoami', '--json'], { encoding: 'utf8' }));
+  // Rex puts `rex` on PATH only inside its own terminals, so an app opened from Finder has to look
+  // where Rex installs it on macOS too.
+  const commands = ['rex', path.join(os.homedir(), 'Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex')];
+  const rex = commands.find((cmd) => { try { execFileSync(cmd, ['version'], { stdio: 'ignore' }); return true; } catch { return false; } });
+  if (!rex) {
+    console.error("Couldn't find the rex command. Install Rex's command-line tool so `rex` is on your PATH, or set REX_SOCK to the Rex server's socket.");
+    process.exit(1);
+  }
+  const { endpoint } = JSON.parse(execFileSync(rex, ['whoami', '--json'], { encoding: 'utf8' }));
   if (!endpoint?.startsWith('unix://')) throw new Error(`Rex endpoint is not a Unix socket: ${endpoint}; set REX_SOCK`);
   return decodeURIComponent(new URL(endpoint).pathname);
 }

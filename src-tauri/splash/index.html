@@ -12,10 +12,14 @@
 <pre id="error" hidden></pre>
 <script>
   // The app opens this page with #<message> when the relay inside WSL stops.
-  const raw = location.hash.slice(1);
-  let error; try { error = decodeURIComponent(raw); } catch { error = raw; }
-  if (error) {
-    document.getElementById('status').textContent = 'Lost the connection to Rex. Close this window and open Rex again.';
+  // If the relay fails before the first page loads, the app only changes this page's #, so listen for that too.
+  function showError() {
+    const raw = location.hash.slice(1);
+    let error; try { error = decodeURIComponent(raw); } catch { error = raw; }
+    if (!error) return;
+    document.getElementById('status').textContent = "Couldn't reach Rex. Close this window and open Rex Web again.";
     Object.assign(document.getElementById('error'), { hidden: false, textContent: error });
   }
+  addEventListener('hashchange', showError);
+  showError();
 </script>
