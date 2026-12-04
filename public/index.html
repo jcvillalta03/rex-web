@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rex</title>
+  <link rel="stylesheet" href="/xterm.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <nav class="sidebar" aria-label="Sessions">
+    <div class="sidebar-head">
+      <span>Sessions</span>
+      <button class="icon" data-action="new-session" title="New session" aria-label="New session">+</button>
+    </div>
+    <ul id="sessions" class="sessions"></ul>
+  </nav>
+
+  <header class="toolbar">
+    <div class="crumbs">
+      <span id="crumb-session"></span><span class="sep" aria-hidden="true">›</span><span id="crumb-tab"></span>
+      <span id="crumb-title" class="title"></span>
+    </div>
+    <div class="actions">
+      <button id="split-right" data-needs-pane title="Split right">Split right</button>
+      <button id="split-down" data-needs-pane title="Split down">Split down</button>
+      <button id="close-pane" data-needs-pane title="Close terminal">Close</button>
+    </div>
+  </header>
+
+  <main id="layout" class="layout">
+    <div id="empty" class="empty" hidden>
+      <p>No terminals open.</p>
+      <button data-action="new-session">New session</button>
+    </div>
+  </main>
+
+  <footer class="statusbar">
+    <span id="conn" class="conn" data-state="connecting"><span class="dot" aria-hidden="true"></span><span id="conn-text" role="status">Connecting…</span></span>
+    <span id="message" class="message" role="status"></span>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
